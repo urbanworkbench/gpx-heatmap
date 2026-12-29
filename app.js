@@ -69,6 +69,11 @@
   var tileCache = {};
   var locationOn = {};
   var locSignature = '';
+  var visibleTracks = [];
+  var bubbleCircle = null;
+  var bubbleHits = { points: 0, tracks: 0 };
+  var bubbleHidden = false;
+  var bubblePlacing = false;
 
   function fmt(n) { return Number(n).toLocaleString('en-US'); }
   function one(n) { return Number(n).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
@@ -404,6 +409,115 @@
     fitTracks();
   }
 
+  /* Privacy bubble -------------------------------------------------------- */
+
+  function bubbleSettings() {
+    if (!$('tlBubbleOn').checked) return null;
+    var lat = parseFloat($('tlBubbleLat').value);
+    var lon = parseFloat($('tlBubbleLon').value);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    var radius = Number($('tlBubbleRadius').value);
+    if (!(radius > 0)) return null;
+    return {
+      lat: Math.round(lat * 1000) / 1000,
+      lon: Math.round(lon * 1000) / 1000,
+      radius: radius,
+      mode: $('tlBubbleScatter').checked ? 'scatter' : 'hide'
+    };
+  }
+
+  function seededRandom(seed) {
+    var t = seed >>> 0;
+    return function () {
+      t += 0x6D2B79F5;
+      var r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function stringSeed(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // Points inside the bubble are dropped, or in scatter mode moved to a
+  // repeatable random spot within the circle so the place itself is never drawn.
+  function applyBubble(tracks) {
+    var b = bubbleSettings();
+    bubbleHits = { points: 0, tracks: 0 };
+    if (!b) return tracks;
+    var center = [b.lat, b.lon];
+    var cosLat = Math.cos(b.lat * Math.PI / 180);
+    var out = [];
+    tracks.forEach(function (t) {
+      var pts = [];
+      var hit = 0;
+      for (var i = 0; i < t.points.length; i++) {
+        var p = t.points[i];
+        if (haversine(center, p) > b.radius) { pts.push(p); continue; }
+        hit += 1;
+        if (b.mode === 'scatter') {
+          var rnd = seededRandom(stringSeed((t.id || '') + '|' + (t.date || '') + '|' + i));
+          var r = b.radius * Math.sqrt(rnd());
+          var angle = rnd() * Math.PI * 2;
+          pts.push([
+            b.lat + (r * Math.cos(angle)) / 111320,
+            b.lon + (r * Math.sin(angle)) / (111320 * cosLat)
+          ]);
+        }
+      }
+      bubbleHits.points += hit;
+      if (hit) bubbleHits.tracks += 1;
+      // keep the real track length: scattering points inside the bubble would
+      // otherwise inflate the distance total
+      if (pts.length) out.push({ id: t.id, date: t.date, distanceKm: t.distanceKm, points: pts });
+    });
+    return out;
+  }
+
+  function syncBubble() {
+    var b = bubbleSettings();
+    var draw = !!b && (!bubbleHidden || bubblePlacing);
+    if (draw) {
+      if (!bubbleCircle) {
+        bubbleCircle = L.circle([b.lat, b.lon], {
+          radius: b.radius, color: '#e3a842', weight: 1.6, opacity: 0.9, dashArray: '6 5',
+          fillColor: '#e3a842', fillOpacity: 0.08, interactive: false
+        }).addTo(map);
+      } else {
+        bubbleCircle.setLatLng([b.lat, b.lon]);
+        bubbleCircle.setRadius(b.radius);
+      }
+    } else if (bubbleCircle) {
+      map.removeLayer(bubbleCircle);
+      bubbleCircle = null;
+    }
+    if (!b) {
+      $('tlBubbleNote').textContent = $('tlBubbleOn').checked
+        ? 'Enter a latitude and longitude, or use Move on map to set the spot.'
+        : 'Off: no track points are hidden.';
+      return;
+    }
+    var note;
+    if (!bubbleHits.points) {
+      note = 'No track points fall inside the bubble.';
+    } else if (b.mode === 'scatter') {
+      note = 'Relocates ' + fmt(bubbleHits.points) + ' points from ' + fmt(bubbleHits.tracks) + ' ' +
+        (bubbleHits.tracks === 1 ? 'track' : 'tracks') + ' to random spots inside the bubble.';
+    } else {
+      note = 'Hides ' + fmt(bubbleHits.points) + ' points from ' + fmt(bubbleHits.tracks) + ' ' +
+        (bubbleHits.tracks === 1 ? 'track' : 'tracks') + ' inside the bubble, on the map and in the PNG.';
+    }
+    $('tlBubbleNote').textContent = note +
+      (bubbleHidden ? ' The circle is hidden on the map and in the PNG.' : '') +
+      ' The centre is rounded to three decimals.';
+  }
+
   /* Heat preview ---------------------------------------------------------- */
 
   function heatOptions() {
@@ -418,16 +532,13 @@
 
   function totals() {
     var tracks = 0, points = 0, km = 0, first = null, last = null;
-    files.forEach(function (f) {
-      f.tracks.forEach(function (t) {
-        if (locationOn[trackKey(t)] === false) return;
-        tracks += 1;
-        points += t.points.length;
-        km += t.distanceKm;
-        if (!t.date) return;
-        if (!first || t.date < first) first = t.date;
-        if (!last || t.date > last) last = t.date;
-      });
+    visibleTracks.forEach(function (t) {
+      tracks += 1;
+      points += t.points.length;
+      km += t.distanceKm !== undefined ? t.distanceKm : trackDistanceKm(t.points);
+      if (!t.date) return;
+      if (!first || t.date < first) first = t.date;
+      if (!last || t.date > last) last = t.date;
     });
     return { tracks: tracks, points: points, km: km, first: first, last: last };
   }
@@ -463,16 +574,27 @@
 
   function render() {
     syncLocations();
-    heatPoints = [];
+    var selected = [];
     files.forEach(function (f) {
       f.tracks.forEach(function (t) {
-        if (locationOn[trackKey(t)] === false) return;
-        t.points.forEach(function (p) { heatPoints.push([p[0], p[1], 1]); });
+        if (locationOn[trackKey(t)] !== false) selected.push(t);
       });
     });
+    visibleTracks = applyBubble(selected);
+    heatPoints = [];
+    visibleTracks.forEach(function (t) {
+      t.points.forEach(function (p) { heatPoints.push([p[0], p[1], 1]); });
+    });
+    syncBubble();
     var has = heatPoints.length > 0;
     $('tlEmpty').hidden = has;
-    $('tlEmpty').textContent = files.length && !has ? 'Tick a location to see its tracks.' : 'Drop GPX files to draw their heat map.';
+    if (!has && files.length) {
+      $('tlEmpty').textContent = selected.length
+        ? 'The privacy bubble covers every track point.'
+        : 'Tick a location to see its tracks.';
+    } else {
+      $('tlEmpty').textContent = 'Drop GPX files to draw their heat map.';
+    }
     $('tlDownload').disabled = !has;
     $('tlClear').disabled = !has;
     $('tlFit').disabled = !has;
@@ -534,7 +656,7 @@
   function updateExportNote() {
     if (!map) return;
     if (!heatPoints.length) {
-      $('tlExportNote').textContent = files.length ? 'No locations selected.' : 'Drop GPX files to get started.';
+      $('tlExportNote').textContent = files.length ? 'No track points to draw.' : 'Drop GPX files to get started.';
       return;
     }
     var v = exportView();
@@ -644,6 +766,28 @@
     ctx.fillText(text, x + pad, y + boxH / 2 + 1);
   }
 
+  // Draws the privacy bubble circle on the exported image, matching the
+  // dashed gold circle shown on the map.
+  function drawBubble(ctx, bubble, v) {
+    var center = map.project([bubble.lat, bubble.lon], v.zTile);
+    var dLat = (bubble.radius / 6371008.8) * 180 / Math.PI;
+    var edge = map.project([bubble.lat + dLat, bubble.lon], v.zTile);
+    var cx = (center.x - v.nw.x) * v.factor;
+    var cy = (center.y - v.nw.y) * v.factor;
+    var r = Math.abs(edge.y - center.y) * v.factor;
+    if (!(r > 0)) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(227, 168, 66, 0.08)';
+    ctx.fill();
+    ctx.setLineDash([6 * v.scale, 5 * v.scale]);
+    ctx.lineWidth = Math.max(1.5, 1.6 * v.scale);
+    ctx.strokeStyle = 'rgba(227, 168, 66, 0.9)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function fileName() {
     var base = files.length ? files[0].name.replace(/\.gpx$/i, '') : 'tracks';
     base = base.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'tracks';
@@ -729,6 +873,8 @@
         };
         paintHeat(heat, pts, opts, gradientLut(currentPalette().gradient));
         ctx.drawImage(heat, 0, 0);
+        var bubble = bubbleSettings();
+        if (bubble && !bubbleHidden) drawBubble(ctx, bubble, v);
         if (v.bm.credit) drawCredit(ctx, v.bm.credit, v.width, v.height);
         canvas.toBlob(function (blob) {
           if (blob) resolve(blob);
@@ -779,6 +925,7 @@
     $('tlRadiusOut').textContent = $('tlRadius').value;
     $('tlBlurOut').textContent = $('tlBlur').value;
     $('tlMaxOut').textContent = $('tlMax').value;
+    $('tlBubbleRadiusOut').textContent = $('tlBubbleRadius').value + ' m';
   }
 
   function init() {
@@ -817,6 +964,53 @@
     $('tlLocSearch').addEventListener('input', filterLocations);
     $('tlLocAll').addEventListener('click', function () { setAllLocations(true); });
     $('tlLocNone').addEventListener('click', function () { setAllLocations(false); });
+
+    $('tlBubbleOn').addEventListener('change', function () {
+      if ($('tlBubbleOn').checked && !bubbleSettings()) {
+        var c = map.getCenter();
+        $('tlBubbleLat').value = c.lat.toFixed(3);
+        $('tlBubbleLon').value = c.lng.toFixed(3);
+      }
+      render();
+    });
+    $('tlBubbleScatter').addEventListener('change', render);
+    ['tlBubbleLat', 'tlBubbleLon'].forEach(function (id) {
+      $(id).addEventListener('change', render);
+    });
+    $('tlBubbleRadius').addEventListener('input', function () {
+      updateOutputs();
+      render();
+    });
+    function stopPlacing() {
+      bubblePlacing = false;
+      $('tlBubblePlace').classList.remove('is-active');
+      $('tlBubblePlace').textContent = 'Move on map';
+      $('tlMap').style.cursor = '';
+    }
+    $('tlBubblePlace').addEventListener('click', function () {
+      if (bubblePlacing) { stopPlacing(); syncBubble(); return; }
+      bubblePlacing = true;
+      $('tlBubblePlace').classList.add('is-active');
+      $('tlBubblePlace').textContent = 'Click the map to place';
+      $('tlMap').style.cursor = 'crosshair';
+      syncBubble();
+    });
+    map.on('click', function (e) {
+      if (!bubblePlacing) return;
+      $('tlBubbleLat').value = e.latlng.lat.toFixed(3);
+      $('tlBubbleLon').value = e.latlng.lng.toFixed(3);
+      $('tlBubbleOn').checked = true;
+      stopPlacing();
+      render();
+    });
+    $('tlBubbleHide').addEventListener('click', function () {
+      bubbleHidden = !bubbleHidden;
+      var btn = $('tlBubbleHide');
+      btn.classList.toggle('is-active', bubbleHidden);
+      btn.setAttribute('aria-pressed', bubbleHidden ? 'true' : 'false');
+      btn.textContent = bubbleHidden ? 'Show circle' : 'Hide circle';
+      render();
+    });
 
     $('tlPalettes').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.tl-pal') : null;

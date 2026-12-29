@@ -10,6 +10,7 @@ Everything runs in the browser. There is no build step and no server, and the tr
 
 - **Up to 10 GPX files at once**, drawn together as one heat layer so overlapping places add up.
 - **Locations filter** — tracks whose description follows the eBird Assistant format (`eBird Checklist - date - location - N species`) are grouped by eBird location name and listed with checkboxes, search and Select all / none. Drop a full year of tracks and tick just your patch's hotspots; the heat map, totals and PNG follow the selection. Tracks without a location name sit under "Unnamed tracks", and files with no named locations hide the panel.
+- **Privacy bubble** — hide (or scatter) track points within a chosen radius of a spot, such as home: place the bubble by typing latitude and longitude or with **Move on map**, set its size with the radius slider, and switch between **Hide circle** / **Show circle** to keep it out of or in the map preview and the PNG. Ticking *Scatter points inside the bubble* relocates them to repeatable random spots within the circle instead of hiding them.
 - **Colour schemes** — Teal & gold, Magma, Viridis and Classic heat.
 - **Background maps** — Dark canvas, Light canvas, Streets, Satellite, or None for a transparent PNG.
 - **Heat layer controls** — radius, blur and intensity sliders, with live totals for tracks, points, distance and dates.
@@ -46,6 +47,7 @@ The basemap tiles come from Esri's public tile services, so the page needs an in
 - GPX files are parsed with `DOMParser`; nothing is sent anywhere.
 - The PNG export composes the view itself on a canvas: basemap tiles are fetched with CORS, the heat field is rebuilt the way Leaflet.heat draws it (points merged into grid cells of half the stamp radius, weights scaled by zoom against `maxZoom`, coloured through the selected palette), then both are drawn together with the tile credit.
 - `index.html` is the page, `styles.css` all the styling, `app.js` the tool.
+- `social-preview.png` is the repository's social preview card (1280 × 640).
 
 ## Related
 

@@ -31,7 +31,6 @@
   <main>
     <section class="tl-hero" aria-labelledby="toolsTitle">
       <div class="wrap">
-        <p class="eyebrow">Tools</p>
         <h1 id="toolsTitle">GPX <em>heat map</em></h1>
         <p class="tl-lede">Drop a GPX file from your phone, watch or eBird to see every walk at once as a heat map: the paths you use most burn brightest. Made for eBird patch birding, where a year of checklists along the same trails becomes one picture. Pick a colour scheme and a background map, frame the view you like, and download it as a PNG. Everything runs in your browser; the tracks are never uploaded.</p>
       </div>
@@ -62,6 +61,33 @@
               </div>
               <div class="tl-locs" id="tlLocs"></div>
               <p class="tl-hint" id="tlLocNote"></p>
+            </section>
+
+            <section class="tl-panel" aria-label="Privacy bubble">
+              <h2>Privacy bubble</h2>
+              <label class="tl-check" for="tlBubbleOn">
+                <input id="tlBubbleOn" type="checkbox">
+                <span>Keep a privacy bubble around home</span>
+              </label>
+              <div class="tl-coords">
+                <label for="tlBubbleLat">Lat</label>
+                <input id="tlBubbleLat" type="text" inputmode="decimal" value="" placeholder="—" spellcheck="false">
+                <label for="tlBubbleLon">Lon</label>
+                <input id="tlBubbleLon" type="text" inputmode="decimal" value="" placeholder="—" spellcheck="false">
+              </div>
+              <label class="tl-range" for="tlBubbleRadius">
+                <span>Radius <output id="tlBubbleRadiusOut">150 m</output></span>
+                <input id="tlBubbleRadius" type="range" min="25" max="1000" step="5" value="150">
+              </label>
+              <div class="tl-actions">
+                <button class="tl-btn" id="tlBubblePlace" type="button">Move on map</button>
+                <button class="tl-btn" id="tlBubbleHide" type="button" aria-pressed="false">Hide circle</button>
+              </div>
+              <label class="tl-check tl-check-sub" for="tlBubbleScatter">
+                <input id="tlBubbleScatter" type="checkbox">
+                <span>Scatter points inside the bubble instead of hiding them</span>
+              </label>
+              <p class="tl-hint" id="tlBubbleNote">Off: no track points are hidden.</p>
             </section>
 
             <section class="tl-panel" aria-label="Style">
