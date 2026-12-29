@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPX Heat Map | eBird patch tracks</title>
+  <meta name="description" content="Drop GPX tracks from eBird, your phone or watch and turn them into a heat map. Built for eBird patch checklists: choose a colour scheme and background map, then download a PNG, all in your browser.">
+  <meta name="theme-color" content="#0b1512">
+  <meta property="og:title" content="GPX Heat Map">
+  <meta property="og:description" content="Turn GPX tracks into a heat map in your browser — built for eBird patch tracks, with colour schemes, background maps and a PNG download.">
+  <link rel="icon" type="image/svg+xml" href="assets/logo/revybirdr-mark.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/logo/revybirdr-mark-favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="tl-page">
+  <header class="home-header">
+    <div class="home-header-inner">
+      <a class="home-brand" href="index.html" aria-label="GPX heat map home">
+        <img class="brand-mark-img" src="assets/logo/revybirdr-mark.svg" alt="" width="32" height="32">
+        <span class="home-brand-word"><span class="brand-word">Revy<em>Birdr</em></span><small>GPX heat map</small></span>
+      </a>
+      <nav class="home-nav" aria-label="Links">
+        <a href="https://urbanworkbench.github.io/colophon/" target="_blank" rel="noopener">Colophon</a>
+        <a href="https://github.com/urbanworkbench/gpx-heatmap" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="tl-hero" aria-labelledby="toolsTitle">
+      <div class="wrap">
+        <p class="eyebrow">Tools</p>
+        <h1 id="toolsTitle">GPX <em>heat map</em></h1>
+        <p class="tl-lede">Drop a GPX file from your phone, watch or eBird to see every walk at once as a heat map: the paths you use most burn brightest. Made for eBird patch birding, where a year of checklists along the same trails becomes one picture. Pick a colour scheme and a background map, frame the view you like, and download it as a PNG. Everything runs in your browser; the tracks are never uploaded.</p>
+      </div>
+    </section>
+
+    <section class="tl-section" aria-label="GPX heat map tool">
+      <div class="wrap">
+        <div class="tl-layout">
+          <aside class="tl-side">
+            <section class="tl-panel" aria-label="GPX files">
+              <div class="tl-drop" id="tlDrop" tabindex="0" role="button" aria-label="Choose GPX files">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5m0 0-4.2 4.2M12 5l4.2 4.2M5 16.5v1.8A1.7 1.7 0 0 0 6.7 20h10.6a1.7 1.7 0 0 0 1.7-1.7v-1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <strong>Drop up to 10 GPX files here</strong>
+                <span>or click to choose — they combine into one heat map</span>
+                <input id="tlFile" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden>
+              </div>
+              <div class="tl-files" id="tlFiles"></div>
+              <div class="tl-stats" id="tlStats"></div>
+            </section>
+
+            <section class="tl-panel" id="tlLocPanel" aria-label="Locations" hidden>
+              <h2>Locations</h2>
+              <p class="tl-hint">Tracks are grouped by the location name in each eBird GPX description. Untick places to leave them out of the heat map and PNG.</p>
+              <input class="tl-loc-search" id="tlLocSearch" type="search" placeholder="Search locations…" autocomplete="off" spellcheck="false" aria-label="Search locations">
+              <div class="tl-loc-actions">
+                <button class="tl-loc-btn" id="tlLocAll" type="button">Select all</button>
+                <button class="tl-loc-btn" id="tlLocNone" type="button">Select none</button>
+              </div>
+              <div class="tl-locs" id="tlLocs"></div>
+              <p class="tl-hint" id="tlLocNote"></p>
+            </section>
+
+            <section class="tl-panel" aria-label="Style">
+              <h2>Colour scheme</h2>
+              <div class="tl-palettes" id="tlPalettes" role="group" aria-label="Colour scheme"></div>
+
+              <h2>Background map</h2>
+              <label class="tl-select">
+                <span class="sr-only">Background map</span>
+                <select id="tlBasemap">
+                  <option value="dark" selected>Dark canvas</option>
+                  <option value="light">Light canvas</option>
+                  <option value="streets">Streets</option>
+                  <option value="satellite">Satellite</option>
+                  <option value="none">None (transparent PNG)</option>
+                </select>
+              </label>
+
+              <h2>Heat layer</h2>
+              <label class="tl-range" for="tlRadius">
+                <span>Radius <output id="tlRadiusOut">8</output></span>
+                <input id="tlRadius" type="range" min="4" max="40" step="1" value="8">
+              </label>
+              <label class="tl-range" for="tlBlur">
+                <span>Blur <output id="tlBlurOut">10</output></span>
+                <input id="tlBlur" type="range" min="0" max="40" step="1" value="10">
+              </label>
+              <label class="tl-range" for="tlMax">
+                <span>Intensity <output id="tlMaxOut">80</output></span>
+                <input id="tlMax" type="range" min="1" max="200" step="1" value="80">
+              </label>
+              <div class="tl-actions">
+                <button class="tl-btn" id="tlFit" type="button">Zoom to tracks</button>
+                <button class="tl-btn tl-btn-quiet" id="tlClear" type="button">Clear</button>
+              </div>
+            </section>
+
+            <section class="tl-panel" aria-label="Download">
+              <h2>Download</h2>
+              <button class="tl-btn tl-btn-primary" id="tlDownload" type="button" disabled>Download PNG</button>
+              <p class="tl-hint" id="tlExportNote">Drop GPX files to get started.</p>
+            </section>
+          </aside>
+
+          <div class="tl-mapwrap">
+            <div id="tlMap" class="tl-map" role="application" aria-label="Heat map preview of the loaded GPX tracks"></div>
+            <p class="tl-empty" id="tlEmpty">Drop a GPX file to see its heat map.</p>
+            <div class="tl-toast" id="tlToast" hidden role="status" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tl-section tl-section--soft" aria-labelledby="aboutTitle">
+      <div class="wrap tl-notes">
+        <h2 id="aboutTitle">About the heat map</h2>
+        <p>Every GPS point adds a little colour, and where the same path is walked again and again the colour builds: quiet tracks stay cool, habitual routes glow. <strong>Radius</strong> and <strong>blur</strong> are screen pixels and set how wide and soft each point is drawn; <strong>Intensity</strong> is how many points stacked on one spot reach full colour, so turn it up when a place has been visited many times.</p>
+        <p>The PNG is the view shown above, rendered at up to 1600 px wide, with the background map you chose underneath and the tile credit included. Choose <strong>None</strong> for a transparent background you can lay over another map or photograph, and pan or zoom first to frame exactly the area you want.</p>
+        <p>If your tracks start at home, remember they can reveal where you live: zoom in and check the map before sharing. The RevyBirdr Greenbelt heat map was built from 132 tracks with the same code.</p>
+
+        <h2 id="ebirdTitle">For eBird patch birders</h2>
+        <p>This tool began with a year of eBird checklists at the Revelstoke Greenbelt, and the same works for any patch. eBird’s <a href="https://ebird.org/site/patch" target="_blank" rel="noopener">My Patches</a> page keeps the tallies — checklists and species for life, year and month — and links to the patch year list and bar chart; the heat map adds the part it leaves out: where on the patch you actually walk and bird.</p>
+        <p>To pull your tracks out of eBird, install the <strong>eBird Assistant</strong> add-on for <a href="https://chromewebstore.google.com/detail/ebird-enhancements/odbgblofoimjkcmbjdlgpfefdehbpoae" target="_blank" rel="noopener">Chrome</a> (it also runs on Firefox and Edge); on any checklist, <strong>Add-on settings</strong> lets you choose GPX as the track download format. Then open <a href="https://ebird.org/mychecklists" target="_blank" rel="noopener">My Checklists</a> while signed in, set <strong>Location</strong> to your region and <strong>Time period</strong> to the year or months you want, and choose <strong>Add-ons → Download all GPS tracks</strong>. The add-on only reads the checklists listed on the page, so click <strong>Show all</strong> first, and if you have a lot of checklists, work through the pages one at a time and download a GPX from each. eBird only hands over tracks for checklists you own, leaves out flagged ones, and the files hold coordinates only. Drop the GPX files here, then tick the hotspots you want under <strong>Locations</strong>: checklists that repeated the same route build up colour while one-off wanders stay faint, so the map shows where your patch birding really happens.</p>
+        <p>One thing to know before sharing: eBird hides the exact spot of a personal location on its public maps, but the exported GPX keeps every GPS point, including the start and end of a walk at home. Pan and zoom to frame the patch, or pick a view that leaves home out of the picture.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="home-footer">
+    <div class="wrap home-footer-inner">
+      <div>
+        <p class="home-footer-title">GPX heat map</p>
+        <p>A RevyBirdr tool <span aria-hidden="true">·</span> Revelstoke, BC <span aria-hidden="true">·</span> MIT licence</p>
+      </div>
+      <nav class="home-footer-links" aria-label="Footer">
+        <a href="https://urbanworkbench.github.io/gpx-heatmap/">Live page</a>
+        <a href="https://github.com/urbanworkbench/gpx-heatmap" target="_blank" rel="noopener">Source on GitHub</a>
+        <a href="https://urbanworkbench.github.io/colophon/" target="_blank" rel="noopener">Colophon</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/leaflet/leaflet-heat.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
